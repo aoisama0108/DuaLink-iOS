@@ -1,11 +1,11 @@
 name: Build Unsigned IPA
 
 on:
-  workflow_dispatch: # 支持手动点击触发编译
+  workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-latest # 使用云端 macOS 环境
+    runs-on: macos-latest
 
     steps:
       - name: 检出代码
@@ -23,17 +23,42 @@ jobs:
           sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink/g' Config/Local.xcconfig
           cat Config/Local.xcconfig
 
-      - name: 兼容 Xcode 26 SDK（替换 iOS 27 专属 sessionID 调用）
+      - name: 兼容 Xcode 26 SDK（Python 精确替换并校验）
         run: |
-          # 1. 替换 ForwardingDiagnostics.swift 中的 session.sessionID.uuidString
-          sed -i '' 's/session\.sessionID\.uuidString/"compat-session"/g' NotificationLab/Extensions/DataProvider/ForwardingDiagnostics.swift
-          
-          # 2. 替换 NotificationForwardingHandler.swift 中对 session.sessionID 的判断
-          sed -i '' 's/if #available(iOS 27\.0, \*), session\.sessionID != message\.sessionID {/if false {/g' NotificationLab/Extensions/DataProvider/NotificationForwardingHandler.swift
-          sed -i '' 's/guard #available(iOS 27\.0, \*), session\.sessionID == sessionID else/guard true else/g' NotificationLab/Extensions/DataProvider/NotificationForwardingHandler.swift
+          python3 -c '
+          import glob, re
+
+          for path in glob.glob("**/*.swift", recursive=True):
+              with open(path, "r", encoding="utf-8") as f:
+                  content = f.read()
+              orig = content
+
+              # 1. 替换 session.sessionID.uuidString
+              content = content.replace("session.sessionID.uuidString", "\"compat-session\"")
+
+              # 2. 替换 NotificationForwardingHandler 中的两处 sessionID 条件判断
+              content = re.sub(
+                  r"if\s+#available\(iOS\s+27\.0,\s*\*\),\s*session\.sessionID\s*!=\s*message\.sessionID\s*\{",
+                  "if false {",
+                  content
+              )
+              content = re.sub(
+                  r"guard\s+#available\(iOS\s+27\.0,\s*\*\),\s*session\.sessionID\s*==\s*sessionID\s*else",
+                  "guard true else",
+                  content
+              )
+
+              if content != orig:
+                  print(f"已成功修改: {path}")
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(content)
+          '
+          # 检查是否还有残留的 sessionID 引用
+          grep -rn "sessionID" . --include="*.swift" || true
 
       - name: 编译生成 .xcarchive（跳过代码签名）
         run: |
+          set -o pipefail
           xcodebuild archive \
             -project DuaLink.xcodeproj \
             -scheme DuaLink \
@@ -42,7 +67,7 @@ jobs:
             -archivePath build/DuaLink.xcarchive \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO
+            CODE_SIGNING_ALLOWED=NO | tee build.log || (grep -n "error:" build.log && exit 1)
 
       - name: 封装为未签名的 .ipa 文件
         run: |
