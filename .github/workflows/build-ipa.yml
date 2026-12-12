@@ -5,7 +5,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest # 使用最新版云端 macOS 环境
+    runs-on: macos-latest # 使用云端 macOS 环境
 
     steps:
       - name: 检出代码
@@ -19,10 +19,18 @@ jobs:
       - name: 生成 Local.xcconfig 配置文件
         run: |
           cp Config/Local.xcconfig.example Config/Local.xcconfig
-          # 替换为你自定义的 Bundle ID 前缀，避免与官方冲突
           sed -i '' 's/DEVELOPMENT_TEAM =.*/DEVELOPMENT_TEAM = /g' Config/Local.xcconfig
           sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink/g' Config/Local.xcconfig
           cat Config/Local.xcconfig
+
+      - name: 兼容 Xcode 26 SDK（替换 iOS 27 专属 sessionID 调用）
+        run: |
+          # 1. 替换 ForwardingDiagnostics.swift 中的 session.sessionID.uuidString
+          sed -i '' 's/session\.sessionID\.uuidString/"compat-session"/g' NotificationLab/Extensions/DataProvider/ForwardingDiagnostics.swift
+          
+          # 2. 替换 NotificationForwardingHandler.swift 中对 session.sessionID 的判断
+          sed -i '' 's/if #available(iOS 27\.0, \*), session\.sessionID != message\.sessionID {/if false {/g' NotificationLab/Extensions/DataProvider/NotificationForwardingHandler.swift
+          sed -i '' 's/guard #available(iOS 27\.0, \*), session\.sessionID == sessionID else/guard true else/g' NotificationLab/Extensions/DataProvider/NotificationForwardingHandler.swift
 
       - name: 编译生成 .xcarchive（跳过代码签名）
         run: |
