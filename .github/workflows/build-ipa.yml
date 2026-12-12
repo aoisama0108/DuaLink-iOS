@@ -23,7 +23,7 @@ jobs:
           sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink/g' Config/Local.xcconfig
           cat Config/Local.xcconfig
 
-      - name: 兼容 Xcode 26 SDK（Python 精确替换并校验）
+      - name: 兼容 Xcode 26 SDK（处理 iOS 27 新增协议与属性）
         run: |
           python3 -c '
           import glob, re
@@ -33,8 +33,13 @@ jobs:
                   content = f.read()
               orig = content
 
-              # 1. 替换 session.sessionID.uuidString
-              content = content.replace("session.sessionID.uuidString", "\"compat-session\"")
+              # 1. ForwardingDiagnostics.swift 仅用于诊断日志，整段依赖 AccessoryFeatureSession 的函数用条件编译屏蔽
+              if path.endswith("ForwardingDiagnostics.swift"):
+                  content = re.sub(
+                      r"(static func session\(_ session: some AccessoryFeatureSession[\s\S]*?\n    \})",
+                      r"#if false\n    \1\n    #endif",
+                      content
+                  )
 
               # 2. 替换 NotificationForwardingHandler 中的两处 sessionID 条件判断
               content = re.sub(
@@ -53,8 +58,8 @@ jobs:
                   with open(path, "w", encoding="utf-8") as f:
                       f.write(content)
           '
-          # 检查是否还有残留的 sessionID 引用
-          grep -rn "sessionID" . --include="*.swift" || true
+          # 打印修改后的 ForwardingDiagnostics.swift 确认包裹完整
+          cat NotificationLab/Extensions/DataProvider/ForwardingDiagnostics.swift
 
       - name: 编译生成 .xcarchive（跳过代码签名）
         run: |
