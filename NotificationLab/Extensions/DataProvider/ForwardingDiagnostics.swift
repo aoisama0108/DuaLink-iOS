@@ -3,7 +3,7 @@ import AccessoryLiveActivities
 import AccessoryTransportExtension
 import CryptoKit
 import Foundation
-import AccessoryTransportExtension
+
 /// Shipping diagnostics describe delivery boundaries, never activity IDs,
 /// titles, content states, location, or notification/reply text.
 enum ForwardingDiagnostics {
