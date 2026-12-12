@@ -3,7 +3,7 @@ import AccessoryNotifications
 import AccessoryTransportExtension
 import Foundation
 import Synchronization
-import AccessoryTransportExtension
+
 /// 系统同步生命周期回调必须立即更新状态；Mutex 避免 Task 调度重排导致使用过期会话。
 final class NotificationForwardingHandler: NotificationsForwarding.AccessoryNotificationsHandler {
     private struct State: Sendable {
