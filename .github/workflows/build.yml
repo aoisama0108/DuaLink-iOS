@@ -1,46 +1,67 @@
 
-name: Build DuaLink IPA
+name: Build DuaLink Unsigned IPA
 
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
+
+    env:
+      DUALINK_BUNDLE_ID_PREFIX: com.dualinkapp.sideload
+      DUALINK_NOTIFICATION_APP_GROUP: group.com.dualinkapp.sideload.notifications
 
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Select Xcode
+      - name: Check Xcode
         run: |
           xcodebuild -version
           xcodebuild -list -project DuaLink.xcodeproj
 
-      - name: Configure project
+      - name: Build DuaLink without signing
         run: |
-          cp Config/Local.xcconfig.example Config/Local.xcconfig
+          set -o pipefail
 
-      - name: Build unsigned archive
-        run: |
           xcodebuild \
             -project DuaLink.xcodeproj \
             -scheme DuaLink \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -archivePath build/DuaLink.xcarchive \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            archive
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            DUALINK_BUNDLE_ID_PREFIX="$DUALINK_BUNDLE_ID_PREFIX" \
+            DUALINK_NOTIFICATION_APP_GROUP="$DUALINK_NOTIFICATION_APP_GROUP" \
+            build
 
       - name: Package IPA
         run: |
-          mkdir -p Payload
-          cp -R build/DuaLink.xcarchive/Products/Applications/DuaLink.app Payload/
-          zip -r DuaLink-unsigned.ipa Payload
+          APP_PATH="build/Build/Products/Release-iphoneos/DuaLink.app"
+
+          if [ ! -d "$APP_PATH" ]; then
+            echo "DuaLink.app not found!"
+            find build -name "*.app" -maxdepth 8
+            exit 1
+          fi
+
+          mkdir -p package/Payload
+          cp -R "$APP_PATH" package/Payload/
+
+          cd package
+          zip -qry ../DuaLink-unsigned.ipa Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
           name: DuaLink-unsigned-IPA
           path: DuaLink-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
