@@ -1,0 +1,50 @@
+name: Build Unsigned IPA
+
+on:
+  workflow_dispatch: # 支持手动点击触发编译
+
+jobs:
+  build:
+    runs-on: macos-latest # 使用最新版云端 macOS 环境
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 检查可用 Xcode 版本
+        run: |
+          xcodebuild -version
+          ls -la /Applications | grep Xcode
+
+      - name: 生成 Local.xcconfig 配置文件
+        run: |
+          cp Config/Local.xcconfig.example Config/Local.xcconfig
+          # 替换为你自定义的 Bundle ID 前缀，避免与官方冲突
+          sed -i '' 's/DEVELOPMENT_TEAM =.*/DEVELOPMENT_TEAM = /g' Config/Local.xcconfig
+          sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink/g' Config/Local.xcconfig
+          cat Config/Local.xcconfig
+
+      - name: 编译生成 .xcarchive（跳过代码签名）
+        run: |
+          xcodebuild archive \
+            -project DuaLink.xcodeproj \
+            -scheme DuaLink \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/DuaLink.xcarchive \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: 封装为未签名的 .ipa 文件
+        run: |
+          mkdir -p build/Payload
+          cp -r build/DuaLink.xcarchive/Products/Applications/*.app build/Payload/
+          cd build
+          zip -r DuaLink-unsigned.ipa Payload
+
+      - name: 上传 IPA 产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: DuaLink-unsigned-ipa
+          path: build/DuaLink-unsigned.ipa
