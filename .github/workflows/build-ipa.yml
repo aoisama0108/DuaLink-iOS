@@ -19,7 +19,7 @@ jobs:
       - name: 生成 Local.xcconfig 配置文件
         run: |
           cp Config/Local.xcconfig.example Config/Local.xcconfig
-          sed -i '' 's/DEVELOPMENT_TEAM =.*/DEVELOPMENT_TEAM = /g' Config/Local.xcconfig
+          sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink.5LAMDRPBTP/g' Config/Local.xcconfig
           sed -i '' 's/DUALINK_BUNDLE_ID_PREFIX =.*/DUALINK_BUNDLE_ID_PREFIX = com.custom.dualink/g' Config/Local.xcconfig
           cat Config/Local.xcconfig
 
